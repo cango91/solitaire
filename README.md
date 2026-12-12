@@ -42,12 +42,29 @@ There are many variations of dealing from the stock to *waste* pile. In this imp
 
 [Click to view the revised event-driven MVC architecture](./docs/events/readme.md)
 
+# Mobile
+
+The board scales to fit any viewport — card size is a fluid `--card-font-size`
+metric (clamped so seven columns always fit, capped at the desktop 26px) — and
+touch gestures feed the same controller-level events as mouse drag & drop, so
+the model and renderer stay input-agnostic:
+
+- **Drag** a card (or a whole run) to move it
+- **Tap** a card to lift it, **tap** a destination pile to drop it
+- **Double-tap** a card to auto-collect it to a foundation
+- **Tap** the stock to draw / recycle
+
+Verified headlessly in Brave via `tests/mobile-test.mjs` (layout at phone /
+small / landscape sizes, simulated touch drags & taps, mouse-drag regression).
+To run: serve `src/` (e.g. `python3 -m http.server 8080 -d src`) and
+`node tests/mobile-test.mjs` (needs `npm i` in `tests/` and Brave installed).
+
 # Next Steps
 
 + Save/Load Game
 + UI Improvements
 + Performance Improvements
-+ Making mobile-friendly
++ ~~Making mobile-friendly~~ (fluid layout + touch drag / tap-to-move / double-tap collect)
 + Game Options: Sound effects
 + Game Options: Timer-mode
 + ~~Game Options: (Microsoft® style) scoring system~~

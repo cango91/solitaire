@@ -244,50 +244,52 @@ export default class Renderer {
     async renderCancelDrag() {
         this.removeAllFeedback();
         this.gameDOM.lastPaintedFeedack = null;
-        if (this.enableAnimations) {
-            // capture our visual div and moveElement to original pile
-            this._animateMoveElement(this.gameDOM.dragElement, null, this.gameDOM.draggedFromPile, this.animationSpeeds.dropSpeed)
-                .then(() => {
-                    document.body.removeChild(this.gameDOM.dragElement);
-                    this.gameDOM.dragElement = null;
-                    this.gameDOM.fakeDragDiv.draggable = false;
-                    for (let child of this.gameDOM.draggedFromPile.children) {
-                        child.style.opacity = 1;
-                    }
-                    this.gameDOM.draggedFromPile = null;
-                    document.querySelectorAll('.clone-pile').forEach(el => el.remove());
-                });
-
-        } else {
-            document.body.removeChild(this.gameDOM.dragElement);
-            this.gameDOM.dragElement = null;
+        // capture refs now: a new drag may have started (and replaced the
+        // gameDOM refs) before this animation finishes
+        const dragEl = this.gameDOM.dragElement;
+        const fromPile = this.gameDOM.draggedFromPile;
+        const hiddenCards = this.gameDOM.dragHiddenCards || [];
+        if (!dragEl) return;
+        const cleanup = () => {
+            if (this.gameDOM.dragElement === dragEl) this.gameDOM.dragElement = null;
             this.gameDOM.fakeDragDiv.draggable = false;
-            for (let child of this.gameDOM.draggedFromPile.children) {
+            for (let child of hiddenCards) {
                 child.style.opacity = 1;
             }
-            this.gameDOM.draggedFromPile = null;
-            document.querySelectorAll('.clone-pile').forEach(el => el.remove());
+            if (this.gameDOM.draggedFromPile === fromPile) this.gameDOM.draggedFromPile = null;
+            dragEl.remove();
+        };
+        if (this.enableAnimations) {
+            // capture our visual div and moveElement to original pile
+            this._animateMoveElement(dragEl, null, fromPile, this.animationSpeeds.dropSpeed)
+                .then(cleanup);
+        } else {
+            cleanup();
         }
-
     }
 
     async renderFinishDrop({ fromPile, toPile }) {
+        // capture refs now: state may change while the drop animation plays
+        const dragEl = this.gameDOM.dragElement;
+        const hiddenCards = this.gameDOM.dragHiddenCards || [];
+        const finish = () => {
+            this._rebuildPileDOM(fromPile);
+            this._rebuildPileDOM(toPile);
+            if (this.gameDOM.dragElement === dragEl) this.gameDOM.dragElement = null;
+            this.gameDOM.fakeDragDiv.draggable = false;
+            for (let child of hiddenCards) {
+                child.style.opacity = 1;
+            }
+            this.gameDOM.draggedFromPile = null;
+            dragEl.remove();
+        };
         if (this.enableAnimations) {
             const toElement = this.getDOM(toPile);
             await new Promise(res => {
-                this._animateMoveElement(this.gameDOM.dragElement, null, toElement, this.animationSpeeds.dropSpeed)
+                this._animateMoveElement(dragEl, null, toElement, this.animationSpeeds.dropSpeed)
                     .then(() => {
-                        this._rebuildPileDOM(fromPile);
-                        this._rebuildPileDOM(toPile);
-                        document.body.removeChild(this.gameDOM.dragElement);
-                        this.gameDOM.dragElement = null;
-                        this.gameDOM.fakeDragDiv.draggable = false;
-                        for (let child of this.gameDOM.draggedFromPile.children) {
-                            child.style.opacity = 1;
-                        }
-                        this.gameDOM.draggedFromPile = null;
-                        document.querySelectorAll('.clone-pile').forEach(el => el.remove());
-                        res()
+                        finish();
+                        res();
                     });
             });
         } else {
@@ -295,33 +297,37 @@ export default class Renderer {
                 // we need to wait slightly before removing our elements,
                 // otherwise 'dragend' won't fire
                 setTimeout(() => {
-                    this._rebuildPileDOM(fromPile);
-                    this._rebuildPileDOM(toPile);
-                    document.body.removeChild(this.gameDOM.dragElement);
-                    this.gameDOM.dragElement = null;
-                    this.gameDOM.fakeDragDiv.draggable = false;
-                    this.gameDOM.draggedFromPile = null;
-                    document.querySelectorAll('.clone-pile').forEach(el => el.remove());
+                    finish();
                     res();
                 }, 15);
             });
         }
     }
 
-    _renderDragStart({  fromPile, cardIdx, evt }) {
+    _renderDragStart({ fromPile, cardIdx, evt }) {
         document.querySelectorAll('.clone-pile').forEach(el => el.remove());
+        // restore any cards left hidden by a previous (cancelled) drag before
+        // hiding the ones we're about to clone
+        document.querySelectorAll('.card').forEach(c => { c.style.opacity = ''; });
         const pileDOM = this.getDOM(fromPile);
         this.gameDOM.draggedFromPile = pileDOM;
         this.gameDOM.fakeDragDiv.draggable = true;
-        evt.dataTransfer.setDragImage(this.gameDOM.fakeDragDiv, 0, 0);
+        // touch input carries no dataTransfer; only the mouse path uses the drag image
+        if (evt.dataTransfer) evt.dataTransfer.setDragImage(this.gameDOM.fakeDragDiv, 0, 0);
+        const pileOfCards = Array.from(pileDOM.children).slice(cardIdx);
+        // center the clone on the finger for touch drags; keep the historical
+        // fixed offset for mouse drags
+        const sourceRect = pileOfCards[0] ? pileOfCards[0].getBoundingClientRect() : null;
+        const offX = evt.dataTransfer ? 65 : (sourceRect ? sourceRect.width / 2 : 65);
+        const offY = evt.dataTransfer ? 59 : (sourceRect ? sourceRect.height / 2 : 59);
+        this.gameDOM.dragHiddenCards = pileOfCards;
         const pileContainer = document.createElement('div');
         pileContainer.draggable = false;
         pileContainer.style.position = 'fixed';
         pileContainer.style.transition = 'none';
         pileContainer.className = 'clone-pile';
-        pileContainer.style.left = `${evt.clientX - 65}px`;
-        pileContainer.style.top = `${evt.clientY - 59}px`;
-        const pileOfCards = Array.from(pileDOM.children).slice(cardIdx);
+        pileContainer.style.left = `${evt.clientX - offX}px`;
+        pileContainer.style.top = `${evt.clientY - offY}px`;
         pileOfCards.forEach((c, idx) => {
             const clone = c.cloneNode(true);
             if (this.feedbackDragged) {
