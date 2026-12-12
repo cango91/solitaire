@@ -6,6 +6,7 @@ import eventSystem from './modules/eventSystem.js';
 import Menu from './modules/menu.js';
 import { selfOrParentCheck, getChildIdx } from './modules/utils.js';
 import Scoring from './modules/scoring.js';
+import setupTouchInput from './modules/touchInput.js';
 
 //---- DOM REFERENCES ----//
 const gameArea = document.querySelector('.game-container');
@@ -145,6 +146,9 @@ document.addEventListener('dragend', evt => {
     }
 
 })
+
+// touch controllers (HTML5 drag & drop doesn't fire on touch devices)
+setupTouchInput(gameArea, { isBlocked: () => preventDragging });
 
 // click controllers
 gameArea.addEventListener('click', (evt) => {
